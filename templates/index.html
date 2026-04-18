@@ -1,0 +1,1236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Traffic Volume Predictor</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root {
+      --bg-1: #07111f;
+      --bg-2: #0e2238;
+      --panel: rgba(10, 18, 33, 0.84);
+      --panel-solid: #0d1829;
+      --panel-border: rgba(255, 255, 255, 0.1);
+      --text: #eef4ff;
+      --muted: #97abc5;
+      --accent: #4fd1c5;
+      --accent-2: #60a5fa;
+      --accent-soft: rgba(79, 209, 197, 0.15);
+      --low: #22c55e;
+      --medium: #f59e0b;
+      --high: #ef4444;
+      --track: rgba(255, 255, 255, 0.08);
+      --shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+      --glow: 0 0 0 1px rgba(96, 165, 250, 0.25), 0 0 26px rgba(79, 209, 197, 0.18);
+      --radius: 24px;
+      --chart-grid: rgba(255, 255, 255, 0.08);
+      --chart-tick: #b9c7dc;
+      --theme-icon-bg: rgba(255, 255, 255, 0.08);
+      --button-text: #04111d;
+    }
+
+    body[data-theme="day"] {
+      --bg-1: #f6f9ff;
+      --bg-2: #e7eefb;
+      --panel: rgba(255, 255, 255, 0.92);
+      --panel-solid: #ffffff;
+      --panel-border: rgba(28, 57, 102, 0.12);
+      --text: #15253f;
+      --muted: #617390;
+      --accent: #2563eb;
+      --accent-2: #60a5fa;
+      --accent-soft: rgba(37, 99, 235, 0.1);
+      --track: rgba(18, 40, 76, 0.08);
+      --shadow: 0 16px 42px rgba(29, 58, 110, 0.12);
+      --glow: 0 0 0 1px rgba(37, 99, 235, 0.18), 0 0 26px rgba(96, 165, 250, 0.16);
+      --chart-grid: rgba(16, 42, 87, 0.08);
+      --chart-tick: #415677;
+      --theme-icon-bg: rgba(37, 99, 235, 0.08);
+      --button-text: #ffffff;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Segoe UI", "Trebuchet MS", sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(circle at top left, rgba(79, 209, 197, 0.18), transparent 28%),
+        radial-gradient(circle at top right, rgba(96, 165, 250, 0.16), transparent 25%),
+        linear-gradient(135deg, var(--bg-1), var(--bg-2) 55%, #081019);
+      transition: background 0.25s ease, color 0.25s ease;
+    }
+
+    .page {
+      width: min(1220px, calc(100% - 32px));
+      margin: 0 auto;
+      padding: 24px 0 48px;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+
+    .topbar-title {
+      color: var(--muted);
+      font-size: 0.95rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .theme-toggle {
+      width: 52px;
+      height: 52px;
+      border: 1px solid var(--panel-border);
+      border-radius: 16px;
+      background: var(--theme-icon-bg);
+      color: var(--text);
+      cursor: pointer;
+      font-size: 1.4rem;
+      box-shadow: var(--shadow);
+      transition: transform 0.18s ease, background 0.18s ease;
+    }
+
+    .theme-toggle:hover {
+      transform: translateY(-1px);
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 18px;
+      margin-bottom: 24px;
+    }
+
+    .hero {
+      display: grid;
+      grid-template-columns: 1.08fr 0.92fr;
+      gap: 24px;
+      margin-bottom: 24px;
+    }
+
+    .charts-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 24px;
+      margin-bottom: 24px;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(10px);
+      transition: background 0.25s ease, border-color 0.25s ease;
+    }
+
+    .hero-card,
+    .result-card,
+    .form-card,
+    .chart-card,
+    .metric-card {
+      padding: 28px;
+    }
+
+    .hero-card {
+      position: relative;
+      overflow: hidden;
+    }
+
+    .hero-card::after {
+      content: "";
+      position: absolute;
+      inset: auto -40px -70px auto;
+      width: 240px;
+      height: 240px;
+      background: radial-gradient(circle, rgba(79, 209, 197, 0.28), transparent 70%);
+      pointer-events: none;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 0.85rem;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      font-weight: 700;
+    }
+
+    h1 {
+      margin: 18px 0 10px;
+      font-size: clamp(2rem, 4vw, 3.4rem);
+      line-height: 1.05;
+    }
+
+    .subtitle {
+      margin: 0;
+      color: var(--muted);
+      font-size: 1.05rem;
+      max-width: 60ch;
+    }
+
+    .mini-stats {
+      display: flex;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin-top: 24px;
+    }
+
+    .stat-chip {
+      min-width: 120px;
+      padding: 14px 16px;
+      border-radius: 18px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    body[data-theme="day"] .stat-chip {
+      background: rgba(37, 99, 235, 0.04);
+      border-color: rgba(37, 99, 235, 0.08);
+    }
+
+    .stat-chip strong,
+    .metric-value {
+      display: block;
+      font-size: 1.2rem;
+      font-weight: 800;
+    }
+
+    .stat-chip span,
+    .metric-label,
+    .metric-note {
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .metric-card {
+      position: relative;
+      overflow: hidden;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0.01)), var(--panel);
+      box-shadow: var(--shadow), var(--glow);
+    }
+
+    .metric-card::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, rgba(79, 209, 197, 0.12), transparent 55%);
+      pointer-events: none;
+    }
+
+    body[data-theme="day"] .metric-card::before {
+      background: linear-gradient(135deg, rgba(37, 99, 235, 0.08), transparent 55%);
+    }
+
+    .metric-label {
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      font-size: 0.78rem;
+      margin-bottom: 10px;
+    }
+
+    .metric-note {
+      margin-top: 8px;
+      line-height: 1.4;
+    }
+
+    .result-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 22px;
+    }
+
+    .result-label {
+      margin: 0;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      font-size: 0.8rem;
+    }
+
+    .prediction-value {
+      margin: 6px 0 0;
+      font-size: clamp(2.8rem, 8vw, 4.8rem);
+      font-weight: 800;
+      line-height: 1;
+    }
+
+    .prediction-status {
+      margin: 8px 0 0;
+      font-size: 1.05rem;
+      color: var(--muted);
+    }
+
+    .progress-wrap {
+      margin-top: 8px;
+    }
+
+    .progress-meta {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 18px;
+      border-radius: 999px;
+      background: var(--track);
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.05);
+    }
+
+    body[data-theme="day"] .progress-track {
+      border-color: rgba(37, 99, 235, 0.08);
+    }
+
+    .progress-bar {
+      width: 0%;
+      height: 100%;
+      border-radius: inherit;
+      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+      transition: width 0.35s ease;
+    }
+
+    .chart-card h2,
+    .form-card h2 {
+      margin: 0 0 10px;
+      font-size: 1.35rem;
+    }
+
+    .chart-subtitle {
+      margin: 0 0 18px;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    .chart-shell {
+      position: relative;
+      min-height: 320px;
+    }
+
+    .chart-shell.compact {
+      min-height: 260px;
+    }
+
+    .skeleton {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      gap: 12px;
+      padding: 18px 16px 22px;
+      border-radius: 18px;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.02), rgba(255, 255, 255, 0.01));
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+    }
+
+    .skeleton.visible {
+      opacity: 1;
+    }
+
+    .skeleton-line {
+      height: 12px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.06));
+      background-size: 200% 100%;
+      animation: shimmer 1.25s linear infinite;
+    }
+
+    body[data-theme="day"] .skeleton-line {
+      background: linear-gradient(90deg, rgba(37, 99, 235, 0.08), rgba(37, 99, 235, 0.16), rgba(37, 99, 235, 0.08));
+      background-size: 200% 100%;
+    }
+
+    .skeleton-line.short {
+      width: 40%;
+    }
+
+    .skeleton-line.medium {
+      width: 68%;
+    }
+
+    .skeleton-line.long {
+      width: 100%;
+    }
+
+    .insight-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 18px;
+      margin-top: 18px;
+    }
+
+    .insight-card {
+      padding: 18px;
+      border-radius: 18px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    body[data-theme="day"] .insight-card {
+      background: rgba(37, 99, 235, 0.03);
+      border-color: rgba(37, 99, 235, 0.08);
+    }
+
+    .insight-kicker {
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      font-size: 0.75rem;
+      margin-bottom: 8px;
+    }
+
+    .insight-title {
+      font-size: 1.1rem;
+      font-weight: 800;
+      margin-bottom: 6px;
+    }
+
+    .insight-copy {
+      color: var(--muted);
+      font-size: 0.92rem;
+      line-height: 1.45;
+    }
+
+    @keyframes shimmer {
+      0% {
+        background-position: 200% 0;
+      }
+      100% {
+        background-position: -200% 0;
+      }
+    }
+
+    .form-card h2 {
+      margin-bottom: 20px;
+    }
+
+    form {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .field.full {
+      grid-column: 1 / -1;
+    }
+
+    label {
+      font-weight: 600;
+      font-size: 0.95rem;
+    }
+
+    .value-badge {
+      color: var(--accent);
+      font-weight: 700;
+      margin-left: 8px;
+    }
+
+    input[type="number"],
+    select {
+      width: 100%;
+      padding: 14px 16px;
+      border-radius: 16px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text);
+      font-size: 1rem;
+      outline: none;
+    }
+
+    body[data-theme="day"] input[type="number"],
+    body[data-theme="day"] select {
+      background: rgba(37, 99, 235, 0.03);
+      border-color: rgba(37, 99, 235, 0.12);
+    }
+
+    select option {
+      color: #081019;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+    }
+
+    .range-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .range-limits {
+      display: flex;
+      justify-content: space-between;
+      color: var(--muted);
+      font-size: 0.82rem;
+    }
+
+    .submit-btn {
+      grid-column: 1 / -1;
+      padding: 18px 20px;
+      border: 0;
+      border-radius: 18px;
+      cursor: pointer;
+      font-size: 1.05rem;
+      font-weight: 800;
+      color: var(--button-text);
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      box-shadow: 0 18px 34px rgba(79, 209, 197, 0.25);
+      transition: transform 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    body[data-theme="day"] .submit-btn {
+      box-shadow: 0 18px 34px rgba(37, 99, 235, 0.2);
+    }
+
+    .submit-btn:hover {
+      transform: translateY(-1px);
+    }
+
+    .footer-note {
+      margin-top: 20px;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    @media (max-width: 1080px) {
+      .stats-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 920px) {
+      .hero {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 720px) {
+      .page {
+        width: min(100% - 20px, 1220px);
+        padding: 18px 0 28px;
+      }
+
+      .hero-card,
+      .result-card,
+      .form-card,
+      .chart-card,
+      .metric-card {
+        padding: 20px;
+      }
+
+      .stats-grid,
+      form {
+        grid-template-columns: 1fr;
+      }
+
+      .topbar {
+        align-items: flex-start;
+      }
+
+      .chart-shell {
+        min-height: 280px;
+      }
+
+      .insight-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body data-theme="night">
+  <div class="page">
+    <header class="topbar">
+      <div class="topbar-title">Interactive Traffic Intelligence Dashboard</div>
+      <button id="themeToggle" class="theme-toggle" type="button" aria-label="Toggle theme">&#127769;</button>
+    </header>
+
+    <section class="stats-grid">
+      <div class="card metric-card">
+        <div class="metric-label">R² Score</div>
+        <div class="metric-value">0.95</div>
+        <div class="metric-note">Explains how closely predictions match real traffic volume.</div>
+      </div>
+      <div class="card metric-card">
+        <div class="metric-label">MAE</div>
+        <div class="metric-value">244</div>
+        <div class="metric-note">Average prediction error in traffic volume units.</div>
+      </div>
+      <div class="card metric-card">
+        <div class="metric-label">RMSE</div>
+        <div class="metric-value">444</div>
+        <div class="metric-note">Penalizes larger misses to show overall model stability.</div>
+      </div>
+      <div class="card metric-card">
+        <div class="metric-label">Training Data</div>
+        <div class="metric-value">48,204</div>
+        <div class="metric-note">Records used to train the Random Forest traffic model.</div>
+      </div>
+    </section>
+
+    <section class="hero">
+      <div class="card hero-card">
+        <div class="eyebrow">Live ML Dashboard</div>
+        <h1>&#128664; Traffic Volume Predictor</h1>
+        <p class="subtitle">Powered by Random Forest ML Model - 95% Accurate</p>
+        <div class="mini-stats">
+          <div class="stat-chip">
+            <strong>7280</strong>
+            <span>Max traffic volume</span>
+          </div>
+          <div class="stat-chip">
+            <strong>10</strong>
+            <span>Prediction features</span>
+          </div>
+          <div class="stat-chip">
+            <strong>24h</strong>
+            <span>Trend simulation</span>
+          </div>
+        </div>
+      </div>
+
+      <aside class="card result-card">
+        <div>
+          <p class="result-label">Predicted Traffic Volume</p>
+          <div id="predictionValue" class="prediction-value" style="color: var(--accent);">--</div>
+          <p id="predictionStatus" class="prediction-status">Choose traffic conditions and run a prediction.</p>
+        </div>
+
+        <div class="progress-wrap">
+          <div class="progress-meta">
+            <span>Prediction vs Max Traffic</span>
+            <span id="progressText">0 / 7280</span>
+          </div>
+          <div class="progress-track">
+            <div id="progressBar" class="progress-bar"></div>
+          </div>
+        </div>
+      </aside>
+    </section>
+
+    <section class="charts-grid">
+      <div class="card chart-card">
+        <h2>24-Hour Traffic Trend</h2>
+        <p class="chart-subtitle">Predicted Traffic Trend for Selected Conditions</p>
+        <div class="chart-shell">
+          <canvas id="trendChart"></canvas>
+          <div id="trendSkeleton" class="skeleton">
+            <div class="skeleton-line short"></div>
+            <div class="skeleton-line long"></div>
+            <div class="skeleton-line medium"></div>
+            <div class="skeleton-line long"></div>
+            <div class="skeleton-line medium"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card chart-card">
+        <h2>Peak vs Off-Peak Hours</h2>
+        <p class="chart-subtitle">Morning, afternoon, and overnight traffic windows based on the current scenario.</p>
+        <div class="chart-shell compact">
+          <canvas id="peakChart"></canvas>
+          <div id="peakSkeleton" class="skeleton">
+            <div class="skeleton-line short"></div>
+            <div class="skeleton-line medium"></div>
+            <div class="skeleton-line long"></div>
+            <div class="skeleton-line medium"></div>
+          </div>
+        </div>
+
+        <div class="insight-grid">
+          <div class="insight-card">
+            <div class="insight-kicker">Best Hour To Travel</div>
+            <div id="bestHourTitle" class="insight-title">Waiting for forecast</div>
+            <div id="bestHourCopy" class="insight-copy">Run a prediction to discover the quietest hour under these conditions.</div>
+          </div>
+          <div class="insight-card">
+            <div class="insight-kicker">Quiet Window</div>
+            <div id="quietWindowTitle" class="insight-title">No trend yet</div>
+            <div id="quietWindowCopy" class="insight-copy">We will estimate the calmest 3-hour travel window after forecasting all 24 hours.</div>
+          </div>
+          <div class="insight-card">
+            <div class="insight-kicker">Peak Congestion</div>
+            <div id="peakHourTitle" class="insight-title">No hotspot yet</div>
+            <div id="peakHourCopy" class="insight-copy">The busiest predicted hour and traffic level will appear here.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card form-card">
+      <h2>Traffic Scenario Inputs</h2>
+      <form id="predictionForm">
+        <div class="field full">
+          <div class="range-row">
+            <label for="hour">Hour of Day <span id="hourValue" class="value-badge">12</span></label>
+          </div>
+          <input id="hour" name="hour" type="range" min="0" max="23" value="12">
+          <div class="range-limits"><span>0</span><span>23</span></div>
+        </div>
+
+        <div class="field">
+          <label for="day_of_week">Day of Week</label>
+          <select id="day_of_week" name="day_of_week">
+            <option value="0">Monday</option>
+            <option value="1">Tuesday</option>
+            <option value="2">Wednesday</option>
+            <option value="3">Thursday</option>
+            <option value="4">Friday</option>
+            <option value="5">Saturday</option>
+            <option value="6">Sunday</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="month">Month</label>
+          <select id="month" name="month">
+            <option value="1">January</option>
+            <option value="2">February</option>
+            <option value="3">March</option>
+            <option value="4">April</option>
+            <option value="5">May</option>
+            <option value="6">June</option>
+            <option value="7">July</option>
+            <option value="8">August</option>
+            <option value="9">September</option>
+            <option value="10">October</option>
+            <option value="11">November</option>
+            <option value="12">December</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="temp">Temperature (Kelvin)</label>
+          <input id="temp" name="temp" type="number" min="250" max="310" step="0.01" value="289.5" required>
+        </div>
+
+        <div class="field">
+          <label for="rain_1h">Rain (mm)</label>
+          <input id="rain_1h" name="rain_1h" type="number" min="0" step="0.01" value="0">
+        </div>
+
+        <div class="field">
+          <label for="snow_1h">Snow (mm)</label>
+          <input id="snow_1h" name="snow_1h" type="number" min="0" step="0.01" value="0">
+        </div>
+
+        <div class="field full">
+          <div class="range-row">
+            <label for="clouds_all">Cloud Coverage % <span id="cloudValue" class="value-badge">40</span></label>
+          </div>
+          <input id="clouds_all" name="clouds_all" type="range" min="0" max="100" value="40">
+          <div class="range-limits"><span>0%</span><span>100%</span></div>
+        </div>
+
+        <div class="field">
+          <label for="weather_main">Weather Condition</label>
+          <select id="weather_main" name="weather_main">
+            <option value="Clear">Clear</option>
+            <option value="Clouds">Clouds</option>
+            <option value="Drizzle">Drizzle</option>
+            <option value="Fog">Fog</option>
+            <option value="Haze">Haze</option>
+            <option value="Mist">Mist</option>
+            <option value="Rain">Rain</option>
+            <option value="Smoke">Smoke</option>
+            <option value="Snow">Snow</option>
+            <option value="Squall">Squall</option>
+            <option value="Thunderstorm">Thunderstorm</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="holiday">Holiday</label>
+          <select id="holiday" name="holiday">
+            <option value="None">None</option>
+            <option value="Christmas Day">Christmas Day</option>
+            <option value="Columbus Day">Columbus Day</option>
+            <option value="Independence Day">Independence Day</option>
+            <option value="Labor Day">Labor Day</option>
+            <option value="Martin Luther King Jr Day">Martin Luther King Jr Day</option>
+            <option value="Memorial Day">Memorial Day</option>
+            <option value="New Years Day">New Years Day</option>
+            <option value="State Fair">State Fair</option>
+            <option value="Thanksgiving Day">Thanksgiving Day</option>
+            <option value="Veterans Day">Veterans Day</option>
+            <option value="Washingtons Birthday">Washingtons Birthday</option>
+          </select>
+        </div>
+
+        <button id="submitButton" class="submit-btn" type="submit">Predict Traffic</button>
+      </form>
+      <p class="footer-note">The weekend flag is computed automatically from the selected day of week. The trend and peak charts update on every prediction.</p>
+    </section>
+  </div>
+
+  <script>
+    const MAX_TRAFFIC = 7280;
+    const THEME_KEY = "traffic-predictor-theme";
+
+    const form = document.getElementById("predictionForm");
+    const hourInput = document.getElementById("hour");
+    const cloudInput = document.getElementById("clouds_all");
+    const hourValue = document.getElementById("hourValue");
+    const cloudValue = document.getElementById("cloudValue");
+    const predictionValue = document.getElementById("predictionValue");
+    const predictionStatus = document.getElementById("predictionStatus");
+    const progressBar = document.getElementById("progressBar");
+    const progressText = document.getElementById("progressText");
+    const submitButton = document.getElementById("submitButton");
+    const themeToggle = document.getElementById("themeToggle");
+    const trendSkeleton = document.getElementById("trendSkeleton");
+    const peakSkeleton = document.getElementById("peakSkeleton");
+    const bestHourTitle = document.getElementById("bestHourTitle");
+    const bestHourCopy = document.getElementById("bestHourCopy");
+    const quietWindowTitle = document.getElementById("quietWindowTitle");
+    const quietWindowCopy = document.getElementById("quietWindowCopy");
+    const peakHourTitle = document.getElementById("peakHourTitle");
+    const peakHourCopy = document.getElementById("peakHourCopy");
+    const body = document.body;
+
+    let trendChart;
+    let peakChart;
+
+    const verticalLinePlugin = {
+      id: "verticalLinePlugin",
+      afterDatasetsDraw(chart) {
+        if (chart.canvas.id !== "trendChart") {
+          return;
+        }
+
+        const selectedHour = chart.options.plugins.verticalLinePlugin?.selectedHour;
+        if (selectedHour === undefined || selectedHour === null) {
+          return;
+        }
+
+        const xScale = chart.scales.x;
+        const yScale = chart.scales.y;
+        if (!xScale || !yScale) {
+          return;
+        }
+
+        const x = xScale.getPixelForValue(selectedHour);
+        const ctx = chart.ctx;
+        ctx.save();
+        ctx.setLineDash([6, 6]);
+        ctx.strokeStyle = getComputedStyle(document.body).getPropertyValue("--muted").trim();
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(x, yScale.top);
+        ctx.lineTo(x, yScale.bottom);
+        ctx.stroke();
+        ctx.restore();
+      }
+    };
+
+    Chart.register(verticalLinePlugin);
+
+    function updateRangeLabels() {
+      hourValue.textContent = hourInput.value;
+      cloudValue.textContent = cloudInput.value;
+    }
+
+    function getTrafficStyle(value) {
+      if (value < 2000) {
+        return { color: "var(--low)", label: "Low Traffic" };
+      }
+      if (value <= 4000) {
+        return { color: "var(--medium)", label: "Moderate Traffic" };
+      }
+      return { color: "var(--high)", label: "High Traffic" };
+    }
+
+    function resolveCssColor(variableName) {
+      return getComputedStyle(document.body).getPropertyValue(variableName).trim();
+    }
+
+    function getChartTextColor() {
+      return resolveCssColor("--chart-tick");
+    }
+
+    function getChartGridColor() {
+      return resolveCssColor("--chart-grid");
+    }
+
+    function getCurrentFormPayload() {
+      const dayOfWeek = Number(document.getElementById("day_of_week").value);
+      return {
+        temp: Number(document.getElementById("temp").value),
+        rain_1h: Number(document.getElementById("rain_1h").value),
+        snow_1h: Number(document.getElementById("snow_1h").value),
+        clouds_all: Number(cloudInput.value),
+        weather_main: document.getElementById("weather_main").value,
+        holiday: document.getElementById("holiday").value,
+        hour: Number(hourInput.value),
+        day_of_week: dayOfWeek,
+        month: Number(document.getElementById("month").value),
+        is_weekend: dayOfWeek >= 5 ? 1 : 0
+      };
+    }
+
+    async function requestPrediction(payload) {
+      const response = await fetch("/predict", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify(payload)
+      });
+
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.error || "Prediction failed.");
+      }
+
+      return Number(data.prediction);
+    }
+
+    function average(values) {
+      return values.reduce((sum, value) => sum + value, 0) / values.length;
+    }
+
+    function formatHour(hour) {
+      const suffix = hour >= 12 ? "PM" : "AM";
+      const normalized = hour % 12 === 0 ? 12 : hour % 12;
+      return `${normalized}:00 ${suffix}`;
+    }
+
+    function setChartsLoading(isLoading) {
+      trendSkeleton.classList.toggle("visible", isLoading);
+      peakSkeleton.classList.toggle("visible", isLoading);
+    }
+
+    function updateInsights(hourlyPredictions) {
+      const bestHour = hourlyPredictions.indexOf(Math.min(...hourlyPredictions));
+      const peakHour = hourlyPredictions.indexOf(Math.max(...hourlyPredictions));
+
+      let quietStart = 0;
+      let lowestWindowAverage = Infinity;
+      for (let start = 0; start < 24; start += 1) {
+        const windowHours = [
+          hourlyPredictions[start],
+          hourlyPredictions[(start + 1) % 24],
+          hourlyPredictions[(start + 2) % 24]
+        ];
+        const windowAverage = average(windowHours);
+        if (windowAverage < lowestWindowAverage) {
+          lowestWindowAverage = windowAverage;
+          quietStart = start;
+        }
+      }
+
+      const quietEnd = (quietStart + 2) % 24;
+      const bestStyle = getTrafficStyle(hourlyPredictions[bestHour]);
+      const peakStyle = getTrafficStyle(hourlyPredictions[peakHour]);
+
+      bestHourTitle.textContent = `${formatHour(bestHour)}`;
+      bestHourTitle.style.color = resolveCssColor(bestStyle.color);
+      bestHourCopy.textContent = `Lowest predicted traffic at about ${Math.round(hourlyPredictions[bestHour]).toLocaleString()} vehicles for this scenario.`;
+
+      quietWindowTitle.textContent = `${formatHour(quietStart)} - ${formatHour(quietEnd)}`;
+      quietWindowTitle.style.color = resolveCssColor("--accent");
+      quietWindowCopy.textContent = `Best rolling 3-hour window averages about ${Math.round(lowestWindowAverage).toLocaleString()} vehicles.`;
+
+      peakHourTitle.textContent = `${formatHour(peakHour)}`;
+      peakHourTitle.style.color = resolveCssColor(peakStyle.color);
+      peakHourCopy.textContent = `Busiest predicted hour reaches around ${Math.round(hourlyPredictions[peakHour]).toLocaleString()} vehicles.`;
+    }
+
+    function buildPeakSummary(hourlyPredictions) {
+      return {
+        labels: ["Morning Peak (7-9am)", "Afternoon Peak (4-6pm)", "Night (10pm-5am)"],
+        values: [
+          average(hourlyPredictions.slice(7, 10)),
+          average(hourlyPredictions.slice(16, 19)),
+          average([22, 23, 0, 1, 2, 3, 4, 5].map((hour) => hourlyPredictions[hour]))
+        ]
+      };
+    }
+
+    function createTrendChart(predictions, selectedHour) {
+      const labels = Array.from({ length: 24 }, (_, index) => index);
+      const textColor = getChartTextColor();
+      const gridColor = getChartGridColor();
+
+      if (trendChart) {
+        trendChart.destroy();
+      }
+
+      trendChart = new Chart(document.getElementById("trendChart"), {
+        type: "line",
+        data: {
+          labels,
+          datasets: [
+            {
+              label: "Predicted Traffic Volume",
+              data: predictions,
+              tension: 0.35,
+              fill: false,
+              pointRadius: 3,
+              pointHoverRadius: 5,
+              pointBackgroundColor: predictions.map((value) => {
+                const style = getTrafficStyle(value);
+                return resolveCssColor(style.color);
+              }),
+              borderWidth: 3,
+              segment: {
+                borderColor: (ctx) => {
+                  const value = (ctx.p0.parsed.y + ctx.p1.parsed.y) / 2;
+                  const style = getTrafficStyle(value);
+                  return resolveCssColor(style.color);
+                }
+              }
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: {
+            mode: "index",
+            intersect: false
+          },
+          plugins: {
+            legend: {
+              display: false
+            },
+            title: {
+              display: true,
+              text: "Predicted Traffic Trend for Selected Conditions",
+              color: textColor,
+              font: {
+                size: 16,
+                weight: "700"
+              },
+              padding: {
+                bottom: 14
+              }
+            },
+            verticalLinePlugin: {
+              selectedHour
+            },
+            tooltip: {
+              callbacks: {
+                label: (context) => `Traffic: ${Math.round(context.parsed.y).toLocaleString()}`
+              }
+            }
+          },
+          scales: {
+            x: {
+              grid: {
+                color: gridColor
+              },
+              ticks: {
+                color: textColor
+              },
+              title: {
+                display: true,
+                text: "Hours (0-23)",
+                color: textColor
+              }
+            },
+            y: {
+              beginAtZero: true,
+              grid: {
+                color: gridColor
+              },
+              ticks: {
+                color: textColor,
+                callback: (value) => Number(value).toLocaleString()
+              },
+              title: {
+                display: true,
+                text: "Predicted Traffic Volume",
+                color: textColor
+              }
+            }
+          }
+        }
+      });
+    }
+
+    function createPeakChart(hourlyPredictions) {
+      const { labels, values } = buildPeakSummary(hourlyPredictions);
+      const textColor = getChartTextColor();
+      const gridColor = getChartGridColor();
+
+      if (peakChart) {
+        peakChart.destroy();
+      }
+
+      peakChart = new Chart(document.getElementById("peakChart"), {
+        type: "bar",
+        data: {
+          labels,
+          datasets: [
+            {
+              data: values,
+              borderRadius: 14,
+              backgroundColor: [
+                resolveCssColor("--high"),
+                resolveCssColor("--high"),
+                resolveCssColor("--low")
+              ]
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: {
+              display: false
+            },
+            tooltip: {
+              callbacks: {
+                label: (context) => `Average: ${Math.round(context.parsed.y).toLocaleString()}`
+              }
+            }
+          },
+          scales: {
+            x: {
+              grid: {
+                display: false
+              },
+              ticks: {
+                color: textColor
+              }
+            },
+            y: {
+              beginAtZero: true,
+              grid: {
+                color: gridColor
+              },
+              ticks: {
+                color: textColor,
+                callback: (value) => Number(value).toLocaleString()
+              },
+              title: {
+                display: true,
+                text: "Average Predicted Traffic",
+                color: textColor
+              }
+            }
+          }
+        }
+      });
+
+      peakChart._hourlyPredictions = hourlyPredictions;
+    }
+
+    function updatePredictionUI(prediction) {
+      const style = getTrafficStyle(prediction);
+      const percent = Math.max(0, Math.min((prediction / MAX_TRAFFIC) * 100, 100));
+      const resolvedColor = resolveCssColor(style.color);
+
+      predictionValue.textContent = Math.round(prediction).toLocaleString();
+      predictionValue.style.color = resolvedColor;
+      predictionStatus.textContent = style.label;
+      predictionStatus.style.color = resolvedColor;
+      progressBar.style.width = percent + "%";
+      progressBar.style.background = `linear-gradient(90deg, ${resolvedColor}, ${resolvedColor})`;
+      progressText.textContent = `${Math.round(prediction).toLocaleString()} / ${MAX_TRAFFIC.toLocaleString()}`;
+    }
+
+    function setTheme(theme) {
+      const normalizedTheme = theme === "day" ? "day" : "night";
+      body.setAttribute("data-theme", normalizedTheme);
+      themeToggle.textContent = normalizedTheme === "day" ? "\u2600\uFE0F" : "\uD83C\uDF19";
+      localStorage.setItem(THEME_KEY, normalizedTheme);
+
+      if (trendChart) {
+        createTrendChart(trendChart.data.datasets[0].data, Number(hourInput.value));
+      }
+      if (peakChart && Array.isArray(peakChart._hourlyPredictions) && peakChart._hourlyPredictions.length) {
+        createPeakChart(peakChart._hourlyPredictions);
+      }
+    }
+
+    function initializeTheme() {
+      const storedTheme = localStorage.getItem(THEME_KEY) || "night";
+      setTheme(storedTheme);
+    }
+
+    themeToggle.addEventListener("click", () => {
+      const nextTheme = body.getAttribute("data-theme") === "night" ? "day" : "night";
+      setTheme(nextTheme);
+    });
+
+    hourInput.addEventListener("input", updateRangeLabels);
+    cloudInput.addEventListener("input", updateRangeLabels);
+    updateRangeLabels();
+    initializeTheme();
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+
+      const payload = getCurrentFormPayload();
+      predictionValue.textContent = "...";
+      predictionStatus.textContent = "Running prediction and building 24-hour forecast...";
+      predictionStatus.style.color = resolveCssColor("--muted");
+      submitButton.disabled = true;
+      submitButton.textContent = "Predicting...";
+      setChartsLoading(true);
+
+      try {
+        const selectedPredictionPromise = requestPrediction(payload);
+        const hourlyPredictionPromises = Array.from({ length: 24 }, (_, hour) => {
+          return requestPrediction({ ...payload, hour });
+        });
+
+        const [selectedPrediction, hourlyPredictions] = await Promise.all([
+          selectedPredictionPromise,
+          Promise.all(hourlyPredictionPromises)
+        ]);
+
+        updatePredictionUI(selectedPrediction);
+        createTrendChart(hourlyPredictions, payload.hour);
+        createPeakChart(hourlyPredictions);
+        updateInsights(hourlyPredictions);
+      } catch (error) {
+        predictionValue.textContent = "--";
+        predictionValue.style.color = resolveCssColor("--high");
+        predictionStatus.textContent = error.message;
+        predictionStatus.style.color = resolveCssColor("--high");
+        progressBar.style.width = "0%";
+        progressText.textContent = `0 / ${MAX_TRAFFIC.toLocaleString()}`;
+      } finally {
+        setChartsLoading(false);
+        submitButton.disabled = false;
+        submitButton.textContent = "Predict Traffic";
+      }
+    });
+  </script>
+</body>
+</html>
